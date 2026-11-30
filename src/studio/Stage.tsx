@@ -307,6 +307,27 @@ export function Stage() {
         ctx.strokeStyle = '#ff375f';
         ctx.lineWidth = 1;
         for (const g of s.guides) {
+          if (g.gaps) {
+            // Equal spacing: a bar with end ticks across each matching gap
+            ctx.beginPath();
+            for (const gap of g.gaps) {
+              const a = g.axis === 'x' ? toS({ x: gap.from, y: gap.at }) : toS({ x: gap.at, y: gap.from });
+              const b = g.axis === 'x' ? toS({ x: gap.to, y: gap.at }) : toS({ x: gap.at, y: gap.to });
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              for (const p of [a, b]) {
+                if (g.axis === 'x') {
+                  ctx.moveTo(p.x, p.y - 4);
+                  ctx.lineTo(p.x, p.y + 4);
+                } else {
+                  ctx.moveTo(p.x - 4, p.y);
+                  ctx.lineTo(p.x + 4, p.y);
+                }
+              }
+            }
+            ctx.stroke();
+            continue;
+          }
           ctx.beginPath();
           if (g.axis === 'x') {
             const sx = Math.round(x + g.pos * zoom) + 0.5;

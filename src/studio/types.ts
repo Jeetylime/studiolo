@@ -44,7 +44,14 @@ interface ElementBase {
   /** Elements sharing a group id are selected and moved together. */
   groupId: string | null;
   shadow: Shadow;
+  /** How the element mixes with what is below it. Missing = normal. */
+  blend?: BlendMode;
 }
+
+/** CSS mix-blend-mode names; canvas uses the same names (normal = source-over). */
+export type BlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'hard-light' | 'soft-light' | 'difference' | 'exclusion' | 'hue' | 'saturation' | 'color' | 'luminosity';
+
+export const BLEND_MODES: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'];
 
 export type TextAlign = 'left' | 'center' | 'right';
 

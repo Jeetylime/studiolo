@@ -93,23 +93,32 @@ export interface Guide {
   axis: 'x' | 'y';
   /** Canvas coordinate of the guide line. */
   pos: number;
+  /**
+   * Equal-spacing marker instead of a full line: each gap runs from `from` to
+   * `to` along `axis`, drawn at cross-axis coordinate `at`.
+   */
+  gaps?: { from: number; to: number; at: number }[];
 }
 
 interface SnapTargets {
   xs: number[];
   ys: number[];
+  /** Bounding boxes of the other visible elements, for equal-spacing snaps. */
+  boxes: Rect[];
 }
 
 export function snapTargets(canvasW: number, canvasH: number, others: StudioElement[]): SnapTargets {
   const xs = [0, canvasW / 2, canvasW];
   const ys = [0, canvasH / 2, canvasH];
+  const boxes: Rect[] = [];
   for (const o of others) {
     if (o.hidden) continue;
     const b = aabb(o);
+    boxes.push(b);
     xs.push(b.x, b.x + b.w / 2, b.x + b.w);
     ys.push(b.y, b.y + b.h / 2, b.y + b.h);
   }
-  return { xs, ys };
+  return { xs, ys, boxes };
 }
 
 function best(values: number[], targets: number[], threshold: number): { delta: number; pos: number } | null {
@@ -123,14 +132,82 @@ function best(values: number[], targets: number[], threshold: number): { delta: 
   return out;
 }
 
+type Axis = 'x' | 'y';
+const lo = (r: Rect, a: Axis) => (a === 'x' ? r.x : r.y);
+const len = (r: Rect, a: Axis) => (a === 'x' ? r.w : r.h);
+const hi = (r: Rect, a: Axis) => lo(r, a) + len(r, a);
+const other = (a: Axis): Axis => (a === 'x' ? 'y' : 'x');
+
+/**
+ * Equal-spacing snap along one axis. Looks at elements beside the moving box
+ * (overlapping it on the other axis) and offers positions where the gap to a
+ * neighbour matches a gap that already exists between two neighbours, or where
+ * the box sits exactly midway between a left and a right neighbour.
+ */
+export function spacingSnap(box: Rect, boxes: Rect[], axis: Axis, threshold: number): { delta: number; gaps: { from: number; to: number; at: number }[] } | null {
+  const o = other(axis);
+  const row = boxes.filter((b) => lo(b, o) < hi(box, o) && hi(b, o) > lo(box, o)).sort((p, q) => lo(p, axis) - lo(q, axis));
+  if (!row.length) return null;
+  const at = (a: Rect, b: Rect) => (Math.max(lo(a, o), lo(b, o)) + Math.min(hi(a, o), hi(b, o))) / 2;
+  // Gaps already present between neighbouring elements in this row
+  const existing: { from: number; to: number; at: number }[] = [];
+  for (let i = 0; i + 1 < row.length; i++) {
+    const a = row[i];
+    const b = row[i + 1];
+    if (hi(a, axis) < lo(b, axis)) existing.push({ from: hi(a, axis), to: lo(b, axis), at: at(a, b) });
+  }
+  const start = lo(box, axis);
+  const size = len(box, axis);
+  let out: { delta: number; gaps: { from: number; to: number; at: number }[] } | null = null;
+  const consider = (pos: number, gaps: (p: number) => { from: number; to: number; at: number }[]) => {
+    const d = pos - start;
+    if (Math.abs(d) <= threshold && (!out || Math.abs(d) < Math.abs(out.delta))) out = { delta: d, gaps: gaps(pos) };
+  };
+  const moved = (p: number): Rect => (axis === 'x' ? { ...box, x: p } : { ...box, y: p });
+  for (const n of row) {
+    for (const g of existing) {
+      const gap = g.to - g.from;
+      if (gap <= 0) continue;
+      // After a neighbour
+      consider(hi(n, axis) + gap, (p) => [g, { from: hi(n, axis), to: p, at: at(n, moved(p)) }]);
+      // Before a neighbour
+      consider(lo(n, axis) - gap - size, (p) => [g, { from: p + size, to: lo(n, axis), at: at(n, moved(p)) }]);
+    }
+  }
+  // Midway between two neighbours
+  for (const a of row) {
+    for (const b of row) {
+      const room = lo(b, axis) - hi(a, axis) - size;
+      if (room <= 0) continue;
+      consider(hi(a, axis) + room / 2, (p) => [
+        { from: hi(a, axis), to: p, at: at(a, moved(p)) },
+        { from: p + size, to: lo(b, axis), at: at(b, moved(p)) },
+      ]);
+    }
+  }
+  return out;
+}
+
 /** Snap a moving box. Returns the offset to apply and the guides to draw. */
 export function snapBox(box: Rect, targets: SnapTargets, threshold: number): { dx: number; dy: number; guides: Guide[] } {
   const bx = best([box.x, box.x + box.w / 2, box.x + box.w], targets.xs, threshold);
   const by = best([box.y, box.y + box.h / 2, box.y + box.h], targets.ys, threshold);
   const guides: Guide[] = [];
-  if (bx) guides.push({ axis: 'x', pos: bx.pos });
-  if (by) guides.push({ axis: 'y', pos: by.pos });
-  return { dx: bx?.delta ?? 0, dy: by?.delta ?? 0, guides };
+  let dx = bx?.delta ?? 0;
+  let dy = by?.delta ?? 0;
+  // Equal spacing wins only when it is strictly closer than an edge/center snap,
+  // so lining things up keeps priority.
+  const sx = targets.boxes.length > 1 ? spacingSnap(box, targets.boxes, 'x', threshold) : null;
+  const sy = targets.boxes.length > 1 ? spacingSnap(box, targets.boxes, 'y', threshold) : null;
+  if (sx && (!bx || Math.abs(sx.delta) < Math.abs(bx.delta))) {
+    dx = sx.delta;
+    guides.push({ axis: 'x', pos: 0, gaps: sx.gaps });
+  } else if (bx) guides.push({ axis: 'x', pos: bx.pos });
+  if (sy && (!by || Math.abs(sy.delta) < Math.abs(by.delta))) {
+    dy = sy.delta;
+    guides.push({ axis: 'y', pos: 0, gaps: sy.gaps });
+  } else if (by) guides.push({ axis: 'y', pos: by.pos });
+  return { dx, dy, guides };
 }
 
 /** Snap single values (resize edges). */

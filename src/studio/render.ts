@@ -524,7 +524,7 @@ function drawStroke(ctx: CanvasRenderingContext2D, e: DrawElement, scale: number
   if (!path) return;
   const preset = brushOf(e.brush);
   applyShadow(ctx, e, scale);
-  ctx.globalCompositeOperation = preset.blend;
+  if (!e.blend || e.blend === 'normal') ctx.globalCompositeOperation = preset.blend;
   ctx.strokeStyle = e.color;
   ctx.lineWidth = e.strokeWidth;
   ctx.lineCap = e.points.length <= 2 ? 'round' : preset.cap;
@@ -541,6 +541,7 @@ export function drawElement(ctx: CanvasRenderingContext2D, e: StudioElement, sca
   if (e.rotation) ctx.rotate((e.rotation * Math.PI) / 180);
   ctx.translate(-e.w / 2, -e.h / 2);
   ctx.globalAlpha *= e.opacity;
+  if (e.blend && e.blend !== 'normal') ctx.globalCompositeOperation = e.blend;
   switch (e.type) {
     case 'shape':
       drawShape(ctx, e, scale);
