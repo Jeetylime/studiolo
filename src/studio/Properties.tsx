@@ -64,7 +64,8 @@ import { studioFillCss } from './render';
 const BG_LABEL = { transparent: 'Transparent', solid: 'Solid color', gradient: 'Gradient', pattern: 'Pattern' } as const;
 import { SIZE_PRESETS, MAX_CANVAS_SIDE } from './templates';
 import { aabb, unionBounds } from './geometry';
-import type { IconElement, ImageElement, LineElement, Shadow, ShapeElement, StudioElement, TextElement, DrawElement, Brush } from './types';
+import type { IconElement, ImageElement, LineElement, Shadow, ShapeElement, StudioElement, TextElement, DrawElement, Brush, BlendMode } from './types';
+import { BLEND_MODES } from './types';
 import { BRUSHES, brushOf } from './draw';
 
 /** Swatches for color pickers: brand colors first, then the defaults. */
@@ -265,13 +266,14 @@ function ElementProps({ sel, editing }: { sel: StudioElement[]; editing: boolean
   );
 }
 
-/** Opacity, shadow and (for text) gradient, outline and curve, collapsed by default with a count of what's on. */
+/** Opacity, blend mode, shadow and (for text) gradient, outline and curve, collapsed by default with a count of what's on. */
 function Effects({ sel, ids }: { sel: StudioElement[]; ids: string[] }) {
   const [open, setOpen] = usePersisted('studiolo:effectsOpen', false);
   const e = sel[0];
   const text = sel.length === 1 && e.type === 'text' ? e : null;
   const active = [
     e.opacity < 1 && 'Opacity',
+    e.blend && e.blend !== 'normal' && 'Blend',
     e.shadow.enabled && 'Shadow',
     text?.gradient && 'Gradient',
     text && text.strokeWidth > 0 && 'Outline',
@@ -299,6 +301,21 @@ function Effects({ sel, ids }: { sel: StudioElement[]; ids: string[] }) {
       {open && (
         <div id="effects-panel" className="flex flex-col gap-3 px-3.5 pb-3">
           <Slider label="Opacity" value={Math.round(e.opacity * 100)} min={0} max={100} unit="%" onChange={(v) => A.updateElements(ids, { opacity: v / 100 }, 'opacity')} />
+          <label className="flex items-center justify-between gap-2 text-[length:calc(13px*var(--text-scale))] text-fg">
+            Blend
+            <select
+              value={e.blend ?? 'normal'}
+              onChange={(ev) => A.updateElements(ids, { blend: ev.target.value as BlendMode })}
+              className="h-[28px] min-w-0 rounded-[7px] bg-control px-2 text-fg hover:bg-hover"
+              data-testid="blend-mode"
+            >
+              {BLEND_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {m === 'normal' ? 'Normal' : m.replace('-', ' ').replace(/^./, (c) => c.toUpperCase())}
+                </option>
+              ))}
+            </select>
+          </label>
           <ShadowProps ids={ids} shadow={e.shadow} />
           {text && <TextEffects e={text} />}
         </div>

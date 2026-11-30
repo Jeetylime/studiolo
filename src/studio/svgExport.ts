@@ -173,7 +173,7 @@ function elementBody(defs: string[], e: StudioElement): string {
     }
     case 'draw': {
       const preset = brushOf(e.brush);
-      const blend = preset.blend === 'multiply' ? ' style="mix-blend-mode:multiply"' : '';
+      const blend = preset.blend === 'multiply' && (!e.blend || e.blend === 'normal') ? ' style="mix-blend-mode:multiply"' : '';
       return `<path d="${strokePathD(e)}" fill="none" stroke="${esc(e.color)}" stroke-width="${n(e.strokeWidth)}" stroke-linecap="${e.points.length <= 2 ? 'round' : preset.cap}" stroke-linejoin="round"${blend}/>`;
     }
     case 'image':
@@ -295,7 +295,7 @@ export async function buildSvg(doc: StudioDoc, opts: { width: number; height: nu
     const inner = elementBody(defs, e);
     if (!inner) continue;
     const t = `translate(${n(e.x + e.w / 2)} ${n(e.y + e.h / 2)})${e.rotation ? ` rotate(${n(e.rotation)})` : ''} translate(${n(-e.w / 2)} ${n(-e.h / 2)})`;
-    body.push(`<g transform="${t}"${e.opacity < 1 ? ` opacity="${n(e.opacity)}"` : ''}${shadowDef(defs, e)}>${inner}</g>`);
+    body.push(`<g transform="${t}"${e.opacity < 1 ? ` opacity="${n(e.opacity)}"` : ''}${e.blend && e.blend !== 'normal' ? ` style="mix-blend-mode:${e.blend}"` : ''}${shadowDef(defs, e)}>${inner}</g>`);
   }
   const families = new Set(els.flatMap((e) => (e.type === 'text' || e.type === 'chart' ? [e.fontFamily] : [])));
   const css = families.size ? await fontFaceCss(families) : '';

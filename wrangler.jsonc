@@ -5,5 +5,8 @@
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist"
-  }
+  },
+  // Required by `wrangler preview`, which Workers Builds runs for non-production
+  // branches. Empty: assets and compatibility settings stay at the top level.
+  "previews": {}
 }

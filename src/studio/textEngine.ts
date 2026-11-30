@@ -65,7 +65,19 @@ function measure(font: string, s: string): number {
 /** Clear cached measurements (after web fonts load, metrics change). */
 export function resetTextMetrics() {
   widthCache.clear();
+  layoutCache = new WeakMap();
+  metricsVersion++;
 }
+
+let metricsVersion = 0;
+/** Bumps when font metrics change, so cached renders know to refresh. */
+export function textMetricsVersion(): number {
+  return metricsVersion;
+}
+
+// Laid-out text per element. Elements are immutable, so identity plus the wrap
+// width is a safe key; resetTextMetrics() drops it when font metrics change.
+let layoutCache = new WeakMap<TextElement, { width: number; layout: TextLayout }>();
 
 function segWidth(font: string, text: string, spacing: number): number {
   if (!spacing) return measure(font, text);
@@ -118,6 +130,14 @@ function markerFor(e: TextElement, n: number): string | null {
 }
 
 export function layoutText(e: TextElement, width = e.w): TextLayout {
+  const hit = layoutCache.get(e);
+  if (hit && hit.width === width) return hit.layout;
+  const layout = computeLayout(e, width);
+  layoutCache.set(e, { width, layout });
+  return layout;
+}
+
+function computeLayout(e: TextElement, width: number): TextLayout {
   const lh = e.fontSize * e.lineHeight;
   if (e.curve && Math.abs(e.curve) >= 1) return layoutCurved(e);
   const baseFont = fontCss(e.fontFamily, e.fontSize, e.bold, e.italic);
