@@ -39,6 +39,12 @@ export function ctx2d(c: HTMLCanvasElement, opts?: CanvasRenderingContext2DSetti
   return ctx;
 }
 
+let version = 0;
+/** Bumps whenever an image is registered, so cached renders know to refresh. */
+export function imageRegistryVersion(): number {
+  return version;
+}
+
 export function registerImage(source: ImageSource, opts: { id?: string; blob?: Blob | null } = {}): ImageEntry {
   const id = opts.id ?? uid('img');
   const entry: ImageEntry = {
@@ -51,6 +57,7 @@ export function registerImage(source: ImageSource, opts: { id?: string; blob?: B
     mips: [],
   };
   registry.set(id, entry);
+  version++;
   return entry;
 }
 

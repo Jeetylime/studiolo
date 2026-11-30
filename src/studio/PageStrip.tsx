@@ -7,31 +7,47 @@ import { allPages, pageDoc } from './pages';
 import { renderToCanvas } from './render';
 import type { PageData, StudioDoc } from './types';
 
-// Thumbnails are cached per page content (pages are immutable, so identity is enough).
-const thumbs = new WeakMap<object, string>();
+// Thumbnails are cached per page content (pages are immutable, so identity is
+// enough). They are kept as canvases and blitted, which skips PNG encoding.
+const thumbs = new WeakMap<object, HTMLCanvasElement>();
 
 function Thumb({ doc, page, index }: { doc: StudioDoc; page: PageData; index: number }) {
   const key = page.elements;
-  const [url, setUrl] = useState<string | null>(thumbs.get(key) ?? null);
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(() => thumbs.has(key));
   useEffect(() => {
+    const show = (src: HTMLCanvasElement) => {
+      const c = ref.current;
+      if (!c) return;
+      c.width = src.width;
+      c.height = src.height;
+      c.getContext('2d')?.drawImage(src, 0, 0);
+    };
     const cached = thumbs.get(key);
     if (cached) {
-      setUrl(cached);
+      setReady(true);
+      show(cached);
       return;
     }
     const t = window.setTimeout(() => {
       try {
         const k = Math.min(1, 120 / doc.width, 72 / doc.height) * 2;
-        const u = renderToCanvas(pageDoc(doc, index), k).toDataURL('image/png');
-        thumbs.set(key, u);
-        setUrl(u);
+        const src = renderToCanvas(pageDoc(doc, index), k);
+        thumbs.set(key, src);
+        setReady(true);
+        show(src);
       } catch {
         /* thumbnail is cosmetic */
       }
     }, 250);
     return () => clearTimeout(t);
   }, [key, page.background, doc, index]);
-  return url ? <img src={url} alt="" draggable={false} className="max-h-full max-w-full rounded-[2px] shadow-soft" /> : <span className="h-full w-full rounded bg-control" />;
+  return (
+    <>
+      <canvas ref={ref} aria-hidden="true" className={ready ? 'max-h-full max-w-full rounded-[2px] shadow-soft' : 'hidden'} />
+      {!ready && <span className="h-full w-full rounded bg-control" />}
+    </>
+  );
 }
 
 export function PageStrip() {

@@ -507,9 +507,21 @@ function drawText(ctx: CanvasRenderingContext2D, e: TextElement, scale: number) 
   });
 }
 
+// Parsed stroke paths per element (immutable, so identity is the key).
+const strokePaths = new WeakMap<DrawElement, Path2D | null>();
+function strokePath(e: DrawElement): Path2D | null {
+  let p = strokePaths.get(e);
+  if (p === undefined) {
+    const d = strokePathD(e);
+    p = d ? new Path2D(d) : null;
+    strokePaths.set(e, p);
+  }
+  return p;
+}
+
 function drawStroke(ctx: CanvasRenderingContext2D, e: DrawElement, scale: number) {
-  const d = strokePathD(e);
-  if (!d) return;
+  const path = strokePath(e);
+  if (!path) return;
   const preset = brushOf(e.brush);
   applyShadow(ctx, e, scale);
   ctx.globalCompositeOperation = preset.blend;
@@ -517,7 +529,7 @@ function drawStroke(ctx: CanvasRenderingContext2D, e: DrawElement, scale: number
   ctx.lineWidth = e.strokeWidth;
   ctx.lineCap = e.points.length <= 2 ? 'round' : preset.cap;
   ctx.lineJoin = 'round';
-  ctx.stroke(new Path2D(d));
+  ctx.stroke(path);
   clearShadow(ctx);
 }
 

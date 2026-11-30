@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Point, Rect } from '../types';
-import { getImage } from '../engine/images';
+import { getImage, imageRegistryVersion } from '../engine/images';
+import { textMetricsVersion } from './textEngine';
 import { clamp } from '../lib/utils';
 import { studio, useStudio, shallowEqual, beginGesture, endGesture, cancelGesture, commit, selectedElements, elementById } from './store';
 import { defaultWidth, makeDraw, simplify } from './draw';
@@ -119,6 +120,7 @@ export function Stage() {
   useEffect(() => {
     let raf = 0;
     let dirty = true;
+    const scene: { canvas: HTMLCanvasElement | null; key: unknown[] | null } = { canvas: null, key: null };
     const paint = () => {
       raf = 0;
       if (!dirty) return;
@@ -147,26 +149,42 @@ export function Stage() {
       ctx.clearRect(0, 0, c.width, c.height);
       const { zoom, x, y } = s.view;
       const doc = s.doc;
-      // Page shadow + transparency checker
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.28)';
-      ctx.shadowBlur = 24;
-      ctx.shadowOffsetY = 6;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x, y, doc.width * zoom, doc.height * zoom);
-      ctx.restore();
-      if (doc.background.kind === 'transparent') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, y, doc.width * zoom, doc.height * zoom);
-        ctx.clip();
-        ctx.translate(x, y);
-        paintStudioFill(ctx, { kind: 'pattern', pattern: 'checks', bg: '#ffffff', fg: '#e6e6ea', size: 16 }, doc.width * zoom, doc.height * zoom, dpr);
-        ctx.restore();
+      // The page (shadow, checker, design) is cached in an offscreen layer and
+      // redrawn only when something it depends on changes; hover, selection,
+      // guides and the marquee are painted on top every frame.
+      const key = [doc, zoom, x, y, W, H, dpr, s.editingTextId, imageRegistryVersion(), textMetricsVersion()];
+      if (!scene.key || scene.key.some((v, k) => v !== key[k])) {
+        const layer = scene.canvas ?? (scene.canvas = document.createElement('canvas'));
+        if (layer.width !== c.width || layer.height !== c.height) {
+          layer.width = c.width;
+          layer.height = c.height;
+        }
+        const sc = layer.getContext('2d')!;
+        sc.setTransform(1, 0, 0, 1, 0, 0);
+        sc.clearRect(0, 0, layer.width, layer.height);
+        // Page shadow + transparency checker
+        sc.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sc.save();
+        sc.shadowColor = 'rgba(0,0,0,0.28)';
+        sc.shadowBlur = 24;
+        sc.shadowOffsetY = 6;
+        sc.fillStyle = '#ffffff';
+        sc.fillRect(x, y, doc.width * zoom, doc.height * zoom);
+        sc.restore();
+        if (doc.background.kind === 'transparent') {
+          sc.save();
+          sc.beginPath();
+          sc.rect(x, y, doc.width * zoom, doc.height * zoom);
+          sc.clip();
+          sc.translate(x, y);
+          paintStudioFill(sc, { kind: 'pattern', pattern: 'checks', bg: '#ffffff', fg: '#e6e6ea', size: 16 }, doc.width * zoom, doc.height * zoom, dpr);
+          sc.restore();
+        }
+        sc.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * x, dpr * y);
+        renderScene(sc, doc, { scale: zoom * dpr, skip: s.editingTextId });
+        scene.key = key;
       }
-      ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * x, dpr * y);
-      renderScene(ctx, doc, { scale: zoom * dpr, skip: s.editingTextId });
+      ctx.drawImage(scene.canvas!, 0, 0);
 
       // Overlays in screen space
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
