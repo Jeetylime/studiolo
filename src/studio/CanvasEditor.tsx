@@ -48,6 +48,7 @@ import { Properties } from './Properties';
 import { ExportDialog } from './ExportDialog';
 import { STUDIO_SHORTCUTS, useStudioShortcuts } from './shortcuts';
 import { useCanvasCommands } from './canvasCommands';
+import { TopMenus } from './TopMenus';
 
 export function CanvasEditor() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -149,6 +150,8 @@ function EditorTopBar({ onShortcuts }: { onShortcuts: () => void }) {
         <IconButton label="Redo" shortcut={[modKey, '⇧', 'Z']} onClick={redo} disabled={!canRedo}>
           <Redo2 size={16} />
         </IconButton>
+        <span className="mx-1 h-4 w-px bg-line" />
+        <TopMenus />
         <span className="mx-1 h-4 w-px bg-line" />
         <button
           type="button"
